@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'theme_constants.dart';
+import '../../services/remote_host_service.dart';
+import 'remote_host_view.dart';
 
 // ===========================================================================
 // SHARE & EARN — REFERRAL COPY POPUP
@@ -740,4 +742,30 @@ class _ResetPasswordDialogState extends State<ResetPasswordDialog> {
       ),
     );
   }
+}
+// ===========================================================================
+// REMOTE HOST — OPEN THE LIVE VIEW
+// ===========================================================================
+//
+// No code needed: the website always connects to the one public host room
+// (kPublicRoomId). The Remote Host app must be running and sharing. The user
+// must be signed in - the API checks their Firebase ID token.
+
+void showRemoteHostDialog(BuildContext context) {
+  if (FirebaseAuth.instance.currentUser == null) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Please sign in to open the remote host.'),
+    ));
+    return;
+  }
+
+  Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => RemoteHostViewPage(
+      signalingUrl: kRemoteHostSignalingUrl,
+      roomId: kPublicRoomId,
+      secret: '', // watching the public room needs no secret
+      idTokenProvider: () async =>
+          FirebaseAuth.instance.currentUser?.getIdToken(),
+    ),
+  ));
 }

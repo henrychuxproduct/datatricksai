@@ -742,7 +742,7 @@ class _AuthHeader extends StatelessWidget {
               'assets/images/logo.png',
               height: 60,
               fit: BoxFit.contain,
-              errorBuilder: (c, e, s) => const Icon(FontAwesomeIcons.robot, size: 60, color: Colors.white),
+              errorBuilder: (c, e, s) => const FaIcon(FontAwesomeIcons.robot, size: 60, color: Colors.white),
             ),
           ],
         ),
@@ -757,7 +757,7 @@ class _AuthHeader extends StatelessWidget {
 }
 
 class _SocialButton extends StatelessWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String label;
   final VoidCallback onTap;
   const _SocialButton({required this.icon, required this.label, required this.onTap});

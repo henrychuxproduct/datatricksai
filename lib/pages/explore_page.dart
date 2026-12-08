@@ -6,7 +6,7 @@ import 'dashboard_user/theme_constants.dart';
 import 'dashboard_user/glass_container.dart';
 import 'dashboard_user/app_dialogs.dart';
 
-import 'dashboard_page.dart' show OppGrid;
+import 'dashboard_user/opp_grid.dart';
 
 // ===========================================================================
 // EXPLORE PAGE

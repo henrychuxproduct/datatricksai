@@ -3,9 +3,10 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 // Page Views
-import 'dashboard_page.dart';
+import 'jobs_page.dart';
 import 'explore_page.dart';
 import 'onboarding_exam_page.dart';
 import 'payments_page.dart';
@@ -99,7 +100,23 @@ class _UserDashboardState extends State<UserDashboard> with TickerProviderStateM
     );
   }
 
-  void _logout() => Navigator.pushNamedAndRemoveUntil(context, '/auth', (_) => false);
+  Future<void> _logout() async {
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {
+      // Leave the page even if sign-out fails (e.g. offline).
+    }
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, '/auth', (_) => false);
+  }
+
+  /// Opens the shared "Connect to Remote Host" dialog (paste the session code
+  /// shown in the Remote Host app). It starts RemoteHostViewPage itself.
+  Future<void> _openRemoteControl() async {
+    // Persona is only available to users the admin has switched it on for.
+    if ((_userData?['personaEnabled'] ?? false) != true) return;
+    showRemoteHostDialog(context);
+  }
 
   void _submitInterest(Opp opp) {
     setState(() => opp.submitted = true);
@@ -130,7 +147,8 @@ class _UserDashboardState extends State<UserDashboard> with TickerProviderStateM
             animation: _navWidth,
             builder: (_, __) => _Sidebar(
               width: _navWidth.value,
-              expanded: _navExpanded,
+              // Driven by the live width, so labels only show once there is room for them.
+              expanded: _navWidth.value >= 200,
               active: _active,
               onTap: (n) {
                 final paymentComplete = (_userData?['paymentInfo']?['isComplete'] ?? false) == true;
@@ -140,6 +158,7 @@ class _UserDashboardState extends State<UserDashboard> with TickerProviderStateM
               onToggle: _toggleNav,
               userData: _userData,
               onLogout: _logout,
+              onOpenRemoteControl: _openRemoteControl,
               userEmail: widget.userEmail,
               paymentComplete: (_userData?['paymentInfo']?['isComplete'] ?? false) == true,
             ),
@@ -206,6 +225,7 @@ class _Sidebar extends StatelessWidget {
   final VoidCallback onToggle;
   final Map<String, dynamic>? userData;
   final VoidCallback onLogout;
+  final VoidCallback onOpenRemoteControl;
   final String userEmail;
   final bool paymentComplete;
 
@@ -213,6 +233,7 @@ class _Sidebar extends StatelessWidget {
     required this.width,
     required this.expanded,
     required this.active,
+    required this.onOpenRemoteControl,
     required this.onTap,
     required this.onToggle,
     required this.userData,
@@ -234,13 +255,12 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final firstName = userData?['firstName'] ?? '';
     final initials  = firstName.isNotEmpty ? firstName[0].toUpperCase() : '?';
+    final personaEnabled = (userData?['personaEnabled'] ?? false) == true;
 
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeInOut,
+        child: Container(
           width: width,
           decoration: BoxDecoration(
             color: glassWhite,
@@ -254,18 +274,22 @@ class _Sidebar extends StatelessWidget {
               onTap: onToggle,
               child: Container(
                 height: 64,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.centerLeft,
+                padding: EdgeInsets.symmetric(horizontal: expanded ? 14 : 0),
+                alignment: expanded ? Alignment.centerLeft : Alignment.center,
                 decoration: const BoxDecoration(
                   border: Border(bottom: BorderSide(color: glassBorder, width: 1.5)),
                 ),
-                child: Row(children: [
+                child: Row(
+                  mainAxisAlignment: expanded ? MainAxisAlignment.start : MainAxisAlignment.center,
+                  children: [
                   Image.asset('assets/images/logo.png', height: 36, width: 36, fit: BoxFit.contain),
                   if (expanded) ...[
                     const SizedBox(width: 10),
                     const Expanded(
                       child: Text(
                         'DATATRICKS AI',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: -0.2),
                       ),
                     ),
@@ -299,6 +323,38 @@ class _Sidebar extends StatelessWidget {
                     onTap: paymentComplete ? () => onTap(AppNav.onboarding) : () {},
                   ),
                   const SizedBox(height: 8),
+                  if (personaEnabled) ...[
+                  GestureDetector(
+                    onTap: onOpenRemoteControl,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 260),
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      padding: EdgeInsets.symmetric(horizontal: expanded ? 12 : 0, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: glassWhite,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: glassBorder, width: 1.5),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: expanded ? MainAxisAlignment.start : MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.support_agent_rounded, color: textSecondary, size: 17),
+                          if (expanded) ...[
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Text(
+                                'Remote Support',
+                                style: TextStyle(color: textSecondary, fontWeight: FontWeight.w700, fontSize: 13),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ],
                   Builder(builder: (ctx) => GestureDetector(
                     onTap: () => shareCareerLink(ctx, userEmail),
                     child: AnimatedContainer(
@@ -341,7 +397,9 @@ class _Sidebar extends StatelessWidget {
             const Divider(color: glassBorder, height: 1, thickness: 1.5),
             Padding(
               padding: const EdgeInsets.all(10),
-              child: Row(children: [
+              child: Row(
+                mainAxisAlignment: expanded ? MainAxisAlignment.start : MainAxisAlignment.center,
+                children: [
                 Container(
                   width: 34, height: 34,
                   decoration: const BoxDecoration(
@@ -403,7 +461,7 @@ class _SidebarItem extends StatelessWidget {
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       margin: const EdgeInsets.symmetric(vertical: 2),
-      padding: EdgeInsets.symmetric(horizontal: expanded ? 12 : 10, vertical: 10),
+      padding: EdgeInsets.symmetric(horizontal: expanded ? 12 : 0, vertical: 10),
       decoration: BoxDecoration(
         color: isLocked
             ? amberLight.withValues(alpha: 0.5)
@@ -413,7 +471,7 @@ class _SidebarItem extends StatelessWidget {
             ? Border.all(color: amber.withValues(alpha: 0.35), width: 1)
             : null,
       ),
-      child: Row(children: [
+      child: Row(mainAxisAlignment: expanded ? MainAxisAlignment.start : MainAxisAlignment.center, children: [
         Icon(icon,
             color: isLocked ? amber : isActive ? primary : textMuted,
             size: 20),
@@ -474,6 +532,7 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = userData?['status'] ?? 'pending';
+    final personaEnabled = (userData?['personaEnabled'] ?? false) == true;
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
@@ -509,6 +568,25 @@ class _TopBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
+            if (personaEnabled) ...[
+            GestureDetector(
+              onTap: () => showRemoteHostDialog(context),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: secondaryLight,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: secondary.withValues(alpha: 0.3), width: 1.2),
+                ),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.desktop_windows_rounded, color: secondary, size: 15),
+                  SizedBox(width: 6),
+                  Text('Persona', style: TextStyle(color: secondary, fontWeight: FontWeight.w700, fontSize: 12)),
+                ]),
+              ),
+            ),
+            const SizedBox(width: 10),
+            ],
             _IBtn(icon: Icons.notifications_none_rounded, onTap: () {}),
           ]),
         ),

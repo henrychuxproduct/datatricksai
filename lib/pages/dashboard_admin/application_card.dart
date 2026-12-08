@@ -50,6 +50,7 @@ class ApplicationCard extends StatelessWidget {
     final String date = _formatTimestamp(data['appliedAt']);
     final String status = data['status'] ?? 'pending';
     final bool isApproved = status == 'approved';
+    final bool personaEnabled = data['personaEnabled'] == true;
 
     final Map<String, dynamic>? examData = data['onboardingExam'] as Map<String, dynamic>?;
     final String examStatus = examData?['status'] as String? ?? '';
@@ -159,6 +160,11 @@ class ApplicationCard extends StatelessWidget {
                         ),
                         
                         const SizedBox(height: 20),
+                        const Text("PERSONA ACCESS", style: TextStyle(color: Colors.white30, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                        const SizedBox(height: 10),
+                        _PersonaAccessPill(docId: docId, enabled: personaEnabled),
+
+                        const SizedBox(height: 20),
                         if (hasExam) ...[
                           const Text("EXAM RESULT", style: TextStyle(color: Colors.white30, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
                           const SizedBox(height: 10),
@@ -231,6 +237,121 @@ class ApplicationCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── PERSONA ACCESS PILL ─────────────────────────────────────────────────────────────────
+// Admin-only switch. Writes `personaEnabled` on the applicant's document; the
+// user dashboard only shows the Persona button when this is true.
+
+class _PersonaAccessPill extends StatefulWidget {
+  final String docId;
+  final bool enabled;
+  const _PersonaAccessPill({required this.docId, required this.enabled});
+
+  @override
+  State<_PersonaAccessPill> createState() => _PersonaAccessPillState();
+}
+
+class _PersonaAccessPillState extends State<_PersonaAccessPill> {
+  late bool _enabled;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _enabled = widget.enabled;
+  }
+
+  @override
+  void didUpdateWidget(covariant _PersonaAccessPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.enabled != widget.enabled) _enabled = widget.enabled;
+  }
+
+  Future<void> _toggle() async {
+    if (_saving) return;
+    final next = !_enabled;
+    setState(() { _saving = true; _enabled = next; });
+    try {
+      await FirebaseFirestore.instance
+          .collection('applications')
+          .doc(widget.docId)
+          .update({
+        'personaEnabled': next,
+        'personaUpdatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('Persona toggle error: $e');
+      if (mounted) {
+        setState(() => _enabled = !next); // roll back
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text("Could not update Persona access."),
+          backgroundColor: Colors.redAccent,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const onColor = Color(0xFF10B981);
+    final color = _enabled ? onColor : Colors.white54;
+
+    return InkWell(
+      onTap: _saving ? null : _toggle,
+      borderRadius: BorderRadius.circular(30),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: _enabled ? onColor.withValues(alpha: 0.12) : Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(
+            color: _enabled ? onColor.withValues(alpha: 0.5) : Colors.white.withValues(alpha: 0.12),
+            width: 1.5,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(_enabled ? Icons.visibility_rounded : Icons.visibility_off_rounded, color: color, size: 18),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _enabled ? 'Persona: Visible to user' : 'Persona: Hidden',
+                style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.3),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              width: 42,
+              height: 24,
+              padding: const EdgeInsets.all(3),
+              alignment: _enabled ? Alignment.centerRight : Alignment.centerLeft,
+              decoration: BoxDecoration(
+                color: _enabled ? onColor : Colors.white.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Container(
+                width: 18,
+                height: 18,
+                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                child: _saving
+                    ? const Padding(
+                        padding: EdgeInsets.all(3),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF6366F1)),
+                      )
+                    : null,
+              ),
+            ),
+          ],
         ),
       ),
     );
